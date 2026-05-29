@@ -12,7 +12,7 @@ Pipeline: **Discover → Define → Spec → Assemble → Run**, with adversaria
 
 | Command                                  | Phase                           | Persona                     | Use case                                       | One-liner                                                                                                                                                                                                                           |
 | ---------------------------------------- | ------------------------------- | --------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/discover <signal>`                     | Discover (+ orchestrator)       | `@Analyst` then main thread | New idea, raw feedback, bug report, transcript | Cluster the signal into `.specs/_intake/<slug>.md`, then auto-chain through `/challenge` → `/spec` → `/plan` → `/challenge-plan` → `/build` → `/review` for every PBI. Halts only on objections or before `/ship`.                  |
+| `/discover <signal>`                     | Discover (+ orchestrator)       | `@Analyst` then main thread | New idea, raw feedback, bug report, transcript | Cluster the signal into `.specs/_intake/<slug>.md`, then auto-chain through `/challenge` → `/spec` → **spec approval gate** → `/plan` → `/challenge-plan` → `/build` → `/review` for every PBI. Halts on objections, the spec approval gate, or before `/ship`.                  |
 | `/challenge <intake>`                    | Define gate                     | `@Critic`                   | Before writing any spec                        | Adversarially attack the problem statement. Returns `PASS` or numbered objections.                                                                                                                                                  |
 | `/spec create\|reverse\|update <domain>` | Spec                            | `@Lead`                     | Write/refresh a living spec                    | Produces `.specs/<domain>/spec.md` with Blueprint + Contract + Gherkin.                                                                                                                                                             |
 | `/plan <domain>`                         | Spec → Assemble                 | `@Lead`                     | Break the spec into work units                 | Writes atomic, isolated, self-testable PBIs to `.specs/<domain>/pbi/`.                                                                                                                                                              |
@@ -33,13 +33,15 @@ Pipeline: **Discover → Define → Spec → Assemble → Run**, with adversaria
 /discover <signal>            # entry point + orchestrator (main thread)
    → /challenge <intake>
         → (if PASS, asks for <domain>) /spec create <domain>
-              → /plan <domain>
-                    → /challenge-plan <domain>
-                          → (if PASS) /build <pbi-id>           # Phase 1 (@Dev) + Phase 2 (@Critic) in one skill
-                                      → (if PASS) next PBI, then HALT before /ship
-                                      → (if violations) HALT — user decides re-/build, /spec update, or accept
-                                      → (if SPEC AMBIGUOUS) HALT, suggest /spec update <domain>
-                          → (if objections) HALT
+              → SPEC APPROVAL GATE (AskUserQuestion: Approve / Stop to edit)
+                    → (if Approve) /plan <domain>
+                    → (if Stop to edit) HALT — edit spec or /spec update, then /discover resume <domain>
+                          → /challenge-plan <domain>
+                                → (if PASS) /build <pbi-id>           # Phase 1 (@Dev) + Phase 2 (@Critic) in one skill
+                                            → (if PASS) next PBI, then HALT before /ship
+                                            → (if violations) HALT — user decides re-/build, /spec update, or accept
+                                            → (if SPEC AMBIGUOUS) HALT, suggest /spec update <domain>
+                                → (if objections) HALT
         → (if objections) HALT
    /ship <pbi-id>              # always human-gated; orchestrator never auto-invokes
    (later, in production) /triage <signal>  # routes; on "new intake" re-enters the chain above
@@ -52,7 +54,8 @@ Individual phase commands (`/challenge`, `/spec`, `/plan`, `/challenge-plan`, `/
 - **Quality gates** (deterministic): auto-enforced **inside** `/build` Phase 1. Loop on failure, hard cap 10 iterations.
 - **Review gates** (probabilistic): `/challenge`, `/challenge-plan`, and the Critic pass (run by `/build` Phase 2, also available standalone as `/review`). Always fresh session. User decides whether to loop back on FAIL — `/build` never auto-loops on Critic verdicts.
 - **Acceptance gate** (human): `/ship`. No auto-anything. Explicit approval required.
-- **Orchestration**: `/discover <signal>` (or `/triage` when routing to "new intake") drives the whole pipeline end-to-end from the main thread. It only halts on gate objections, the `/build` 10-iteration cap, or the pre-`/ship` boundary.
+- **Spec approval gate** (human): one `AskUserQuestion` halt fires every run, right after `/spec create`, before `/plan`. Approve to auto-advance; `Stop to edit` halts so you can edit the spec or run `/spec update` before resuming.
+- **Orchestration**: `/discover <signal>` (or `/triage` when routing to "new intake") drives the whole pipeline end-to-end from the main thread. It only halts on gate objections, the spec approval gate, the `/build` 10-iteration cap, or the pre-`/ship` boundary.
 
 ## Rules baked into the personas
 

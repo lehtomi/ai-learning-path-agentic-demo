@@ -55,17 +55,18 @@ Dispatch the Analyst subagent (`subagent_type: analyst`) with this prompt:
      - On `PASS`: ask the user for the `<domain>` name (one short line), then auto-advance.
      - On objections: surface them and stop.
   2. Skill `spec` with `create <domain>`.
-  3. Skill `plan` with `<domain>`.
-  4. Skill `challenge-plan` with `<domain>`.
+  3. **Spec approval gate.** Print a scannable summary of `.specs/<domain>/spec.md` (path, goal, in-scope, out-of-scope, decisions; ~20 lines max), then `AskUserQuestion`: question `Approve .specs/<domain>/spec.md and continue to /plan?`, header `Spec gate`, options `Approve` / `Stop to edit`. On `Approve`: auto-advance. On `Stop to edit` (or "Other"): halt and surface — `Edit .specs/<domain>/spec.md directly or run /spec update <domain>. Resume with /discover resume <domain>.`
+  4. Skill `plan` with `<domain>`.
+  5. Skill `challenge-plan` with `<domain>`.
      - On `PASS`: auto-advance.
      - On objections: stop and suggest `/plan <domain>` again or `/spec update <domain>`.
-  5. For each PBI in dependency order:
+  6. For each PBI in dependency order:
      1. Skill `build` with `<pbi-id>`.
      2. Skill `review` with `<pbi-id>`.
         - On `PASS`: continue.
         - On violations: re-skill `build` with the same PBI. The 10-iteration cap is enforced inside `/build`; if it exits at the cap without progress, stop and surface.
         - On `SPEC AMBIGUOUS`: stop and suggest `/spec update <domain>`.
-  6. **Pre-`/ship` boundary.** All PBIs PASS review. Stop. Print the domain, PBIs reviewed, and `Ready to ship. Run /ship <pbi-id> when ready — remote state is human-gated.`
+  7. **Pre-`/ship` boundary.** All PBIs PASS review. Stop. Print the domain, PBIs reviewed, and `Ready to ship. Run /ship <pbi-id> when ready — remote state is human-gated.`
 
 ## Boundaries
 

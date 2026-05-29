@@ -6,7 +6,8 @@ You are the orchestrator. **Do not write code, specs, or PBIs yourself.** Your j
 
 The pipeline is the **agentic double diamond**: Diamond 1 (Problem Space) and Diamond 2 (Solution Space), then a human-gated `/ship`. Auto-advance through every phase. Halt **only** on:
 
-- Structural objections from any gate (`/challenge`, `/challenge-plan`, `/review`). Learner-decidable objections at `/challenge` and `/challenge-plan` are resolved inline via `AskUserQuestion` (see Diamond 1 step 2 and Diamond 2 step 5) rather than halting.
+- Structural objections from any gate (`/challenge`, `/challenge-plan`, `/review`). Learner-decidable objections at `/challenge` and `/challenge-plan` are resolved inline via `AskUserQuestion` (see Diamond 1 step 2 and Diamond 2 step 6) rather than halting.
+- The **spec approval gate** (Diamond 2 step 4). The human must explicitly approve `.specs/<domain>/spec.md` before any decomposition or build work begins.
 - A `/build` 10-iteration cap with no progress.
 - The pre-`/ship` boundary.
 - Unparseable verdicts (no `PASS` line, no objection list).
@@ -59,22 +60,33 @@ If `$ARGUMENTS` is empty, ask the user for a signal rather than guessing.
 **Goal:** validated problem → reviewed code.
 
 3. Skill `spec` with `create <domain>`.
-4. Skill `plan` with `<domain>`.
-5. Skill `challenge-plan` with `<domain>`.
+4. **Spec approval gate.** The human must approve `.specs/<domain>/spec.md` before any decomposition begins. This is the only default-on halt between `/challenge` PASS and the pre-`/ship` boundary — it fires every time, not only on gate objections.
+   1. Read `.specs/<domain>/spec.md` and print a scannable summary in the main thread: spec path, goal (one line), in-scope (≤3 bullets), out-of-scope (≤3 bullets), notable decisions (≤3 bullets). Cap the whole summary at ~20 lines — the human has the file open if they want depth.
+   2. Use `AskUserQuestion` with one question:
+      - `question`: `Approve .specs/<domain>/spec.md and continue to /plan?`
+      - `header`: `Spec gate` (≤12 chars)
+      - options:
+        - label `Approve` — description `Continue to /plan with this spec as-is.`
+        - label `Stop to edit` — description `Halt so I can edit the spec or run /spec update.`
+      - "Other" is always available for free-text reasons.
+   3. On `Approve`: auto-advance to step 5.
+   4. On `Stop to edit` (or "Other"): halt and surface. Print: `Edit .specs/<domain>/spec.md directly or run /spec update <domain>. Resume with /discover resume <domain>.` Do **not** auto-advance.
+5. Skill `plan` with `<domain>`.
+6. Skill `challenge-plan` with `<domain>`.
    - On `PASS`: auto-advance.
    - On objections: classify each as **learner-decidable** (scope of the PBI set, inclusion/deferral of optional scenarios, prioritization or sequencing choices — anything where the gap is a missing learner intent the spec can absorb) or **author-decidable** (atomicity, isolation, self-testability, boundedness, missing acceptance criteria, dependency ordering, file-scope overlaps — anything `@Lead` got wrong in the decomposition itself).
      - **All learner-decidable → resolve inline, do not halt.** Same `AskUserQuestion` batch pattern as Diamond 1 step 2 (≤4 questions, 2–4 options each, `header` ≤12 chars, "Other" available). Print a one-line preamble. When answers come back, append them as new bullets under the existing `### Decisions` subsection of `.specs/<domain>/spec.md` (use Edit; do not rewrite the file) — quote the user verbatim, tag each to the objection number it resolves, and date-stamp the block. Then re-skill `plan <domain>` (so `@Lead` redecomposes against the updated spec) followed by `challenge-plan <domain>`. Cap at **2 cycles** of (ask → spec edit → re-plan → re-challenge-plan); if learner-decidable objections persist past cycle 2, stop and surface.
      - **Any author-decidable → surface and stop.** Suggest `/plan <domain>` again, or `/spec update <domain>` if the gap is in the spec, not the decomposition.
-6. Determine the dependency-ordered PBI list from `.specs/<domain>/pbi/`. For each PBI in order:
+7. Determine the dependency-ordered PBI list from `.specs/<domain>/pbi/`. For each PBI in order:
    1. Skill `build` with `<pbi-id>`. `/build` now runs Phase 1 (Dev + deterministic gates) and Phase 2 (Critic review) in sequence, so a single skill call covers both. Do **not** also skill `review` — that would re-run the Critic against the same diff.
       - On Phase 2 `PASS`: continue to the next PBI.
       - On Phase 2 violations: `/build` stops and surfaces by design. Do not auto-retry — surface the verdict to the user and stop. The judgment whether to re-run `/build`, `/spec update <domain>`, or accept the violation belongs to the user (re-running on critic feedback risks "fixing" a real architectural concern by silencing it).
       - On `SPEC AMBIGUOUS`: stop. Suggest `/spec update <domain>`.
       - On Phase 1 Ralph cap: stop and surface (same as before).
 
-## Pre-`/ship` boundary (only human pause)
+## Pre-`/ship` boundary
 
-7. All PBIs PASS review. **Stop.** Print:
+8. All PBIs PASS review. **Stop.** Print:
    - domain
    - PBIs shipped through review (ids + one-line each)
    - prompt: `Ready to ship. Run /ship <pbi-id> when ready — remote state is human-gated.`
@@ -88,10 +100,10 @@ Infer phase from disk. Use the first match:
 | Disk state                                          | Resume at                  |
 | --------------------------------------------------- | -------------------------- |
 | `.specs/_intake/<slug>.md` exists, no `<domain>/`   | Step 2 (re-run challenge)  |
-| `.specs/<domain>/spec.md` exists, no `pbi/`         | Step 4 (plan)              |
-| `.specs/<domain>/pbi/` populated, no review history | Step 5 (challenge-plan)    |
-| Some PBIs reviewed, others not                      | Step 6, next unreviewed    |
-| All PBIs reviewed                                   | Step 7 (pre-ship boundary) |
+| `.specs/<domain>/spec.md` exists, no `pbi/`         | Step 4 (spec approval gate) |
+| `.specs/<domain>/pbi/` populated, no review history | Step 6 (challenge-plan)    |
+| Some PBIs reviewed, others not                      | Step 7, next unreviewed    |
+| All PBIs reviewed                                   | Step 8 (pre-ship boundary) |
 
 Use `ls` and `git log --oneline -- .specs/<domain>/` to infer. Ambiguity → ask the user.
 

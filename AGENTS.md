@@ -88,7 +88,7 @@ Subagents in `.claude/agents/`: `analyst`, `lead`, `dev`, `critic` (`@Analyst`, 
 
 Slash commands implement the **agentic double diamond** pipeline plus an Agent Optimization Loop. Run `/cheat-sheet` for the reference card. Definitions in `.claude/commands/`; specs in `.specs/`.
 
-`/discover <signal>` and `/triage <signal>` are the orchestrators — they auto-chain through every phase, halting only on gate objections, the `/build` 10-iteration cap, or the pre-`/ship` boundary. `/ship` is always human-gated. `/retro <domain>` closes the second loop: after a pipeline ships (or stalls), it distills the trail into proposed amendments to the Constitution, AGENTS.md, personas, and templates — producing diffs only, never auto-applying.
+`/discover <signal>` and `/triage <signal>` are the orchestrators — they auto-chain through every phase, halting only on gate objections, the **spec approval gate** (human seal of approval on the freshly written spec, via `AskUserQuestion`), the `/build` 10-iteration cap, or the pre-`/ship` boundary. `/ship` is always human-gated. `/retro <domain>` closes the second loop: after a pipeline ships (or stalls), it distills the trail into proposed amendments to the Constitution, AGENTS.md, personas, and templates — producing diffs only, never auto-applying.
 
 ### Pipeline diagram
 
@@ -101,6 +101,7 @@ flowchart TD
     discover["/discover<br/>@Analyst"]:::analyst
     challenge["/challenge<br/>@Critic"]:::critic
     spec["/spec<br/>@Lead"]:::lead
+    spec_gate["spec approval<br/>human gate"]:::human
     plan["/plan<br/>@Lead"]:::lead
     build["/build<br/>@Dev — Ralph Loop ≤10"]:::dev
     review["/review<br/>@Critic"]:::critic
@@ -113,7 +114,9 @@ flowchart TD
     discover -->|intake.md| challenge
     challenge -->|PASS| spec
     challenge -.->|objections| discover
-    spec -->|spec.md| plan
+    spec -->|spec.md| spec_gate
+    spec_gate -->|approve| plan
+    spec_gate -.->|stop to edit| spec
     plan -->|PBIs| build
     build -->|commits| review
     review -->|PASS| ship
